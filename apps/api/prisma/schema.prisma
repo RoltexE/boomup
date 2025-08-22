@@ -1,0 +1,70 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// SQLite doesn't support enums, so we use strings with constraints
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  hash      String
+  balance   Decimal  @default(0)
+  createdAt DateTime @default(now())
+  positions Position[]
+  txns      Transaction[]
+}
+
+model Market {
+  id     String @id @default(cuid())
+  symbol String @unique
+  rounds Round[]
+}
+
+model Round {
+  id           String     @id @default(cuid())
+  marketId     String
+  market       Market     @relation(fields: [marketId], references: [id])
+  durationSec  Int
+  startAt      DateTime
+  lockAt       DateTime
+  expireAt     DateTime
+  strikePrice  Decimal?
+  expirePrice  Decimal?
+  state        String     @default("COLLECTING") // COLLECTING, LOCKED, SETTLED, VOID
+  positions   Position[]
+  createdAt   DateTime   @default(now())
+
+  @@index([marketId, durationSec, startAt])
+}
+
+model Position {
+  id         String         @id @default(cuid())
+  roundId    String
+  round      Round          @relation(fields: [roundId], references: [id])
+  userId     String
+  user       User           @relation(fields: [userId], references: [id])
+  side       String // UP, DOWN
+  stake      Decimal
+  cashoutAmt Decimal?
+  status     String         @default("OPEN") // OPEN, CASHED_OUT, SETTLED, REFUNDED
+  payout     Decimal?
+  createdAt  DateTime       @default(now())
+
+  @@index([roundId, userId])
+}
+
+model Transaction {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  type           String // DEBIT, CREDIT, REFUND, PAYOUT, FEE, ADJUST
+  amount         Decimal
+  refRoundId     String?
+  refPositionId  String?
+  createdAt      DateTime @default(now())
+}
